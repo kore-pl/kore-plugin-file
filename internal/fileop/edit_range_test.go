@@ -118,6 +118,86 @@ func TestWriteRangeOverwriteAndExtend(t *testing.T) {
 	}
 }
 
+// TestWriteRangeMissingDataBase64Rejected 不传 data_base64（含误传 content/length 的错参）
+// 必须回 E_INVALID 且文案指引正确参数；不得再谎报 200 {"written":0} 而文件未变。
+func TestWriteRangeMissingDataBase64Rejected(t *testing.T) {
+	root := t.TempDir()
+	base := []byte("0123456789")
+	if err := os.WriteFile(filepath.Join(root, "f.bin"), base, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct{ name, params string }{
+		{"完全不传", `{"path":"f.bin","offset":0}`},
+		{"误传 content/length", `{"path":"f.bin","offset":0,"content":"xyz","length":3}`},
+		{"显式空串", `{"path":"f.bin","offset":0,"data_base64":""}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, perr := Call("file.writeRange", jsonRaw(tc.params), root, nil)
+			if perr == nil {
+				t.Fatalf("缺 data_base64 应报错，实得成功结果 %s", result)
+			}
+			if perr.Code != pluginapi.E_INVALID {
+				t.Fatalf("期望 E_INVALID（内核映射非 200），实得 %+v", perr)
+			}
+			if !strings.Contains(perr.Message, "请传 data_base64") {
+				t.Fatalf("错误文案应含「请传 data_base64」指引，实得 %q", perr.Message)
+			}
+			onDisk, err := os.ReadFile(filepath.Join(root, "f.bin"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(onDisk) != string(base) {
+				t.Fatalf("被拒绝的写入改动了文件: %q", onDisk)
+			}
+		})
+	}
+}
+
+// TestWriteRangeValidBase64StillSucceeds 合法 base64 仍成功：written=N、整文件 sha256 与落盘内容一致。
+func TestWriteRangeValidBase64StillSucceeds(t *testing.T) {
+	root := t.TempDir()
+	base := []byte("0123456789ABCDEFGHIJ")
+	if err := os.WriteFile(filepath.Join(root, "f.bin"), base, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	patch := []byte("xyz")
+	want := []byte("01234xyz89ABCDEFGHIJ")
+	var r WriteRangeResult
+	if perr := mustCall(t, "file.writeRange",
+		`{"path":"f.bin","offset":5,"data_base64":"`+b64(patch)+`"}`, root, &r); perr != nil {
+		t.Fatalf("合法 base64 应成功: %v", perr)
+	}
+	if r.Written != int64(len(patch)) {
+		t.Fatalf("written 应为 %d，实得 %d", len(patch), r.Written)
+	}
+	onDisk, _ := os.ReadFile(filepath.Join(root, "f.bin"))
+	if string(onDisk) != string(want) {
+		t.Fatalf("落盘内容异常: %q", onDisk)
+	}
+	if r.SHA256 != shaOf(want) || r.Size != int64(len(want)) {
+		t.Fatalf("写后摘要/size 异常: %+v", r)
+	}
+}
+
+// TestWriteRangeOffsetGtSizeStillConflict offset>size 的跳空写语义不变：仍 E_CONFLICT 且文件不变。
+func TestWriteRangeOffsetGtSizeStillConflict(t *testing.T) {
+	root := t.TempDir()
+	base := []byte("abc")
+	if err := os.WriteFile(filepath.Join(root, "f.bin"), base, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	perr := mustCall(t, "file.writeRange",
+		`{"path":"f.bin","offset":10,"data_base64":"`+b64([]byte("x"))+`"}`, root, nil)
+	if perr == nil || perr.Code != pluginapi.E_CONFLICT {
+		t.Fatalf("offset>size 期望 E_CONFLICT，实得 %+v", perr)
+	}
+	onDisk, _ := os.ReadFile(filepath.Join(root, "f.bin"))
+	if string(onDisk) != string(base) {
+		t.Fatalf("跳空写被拒却改动了文件: %q", onDisk)
+	}
+}
+
 // TestWriteRangeOptimisticLock expected_sha256 匹配才落盘；陈旧摘要回 E_CONFLICT 且内容不变。
 func TestWriteRangeOptimisticLock(t *testing.T) {
 	root := t.TempDir()

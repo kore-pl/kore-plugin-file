@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.7 — 2026-11-29
+
+修复 `file.writeRange` 的 P2-5 缺陷（**谎报成功 / 数据正确性**）：
+
+- **根因**：不传 `data_base64`、误传 `content`/`length` 时，`decodeBase64Payload("")` 解码为空字节且无错，`len(data)>0` 的写入分支被跳过，但仍返回 HTTP 200 `{"written":0}` 与写后摘要——调用方以为写入成功，文件实际分毫未动。
+- **修复**：`internal/fileop/edit_range.go` 在 base64 解码后显式拒绝空 `data_base64`，回 `E_INVALID`（内核映射非 200）并指引「请传 `data_base64`；本方法不接收 `content`/`length`，若需清空请用 `file.write`」；合法 base64 仍返回 200 `written=N` 且摘要与落盘内容一致。
+- **不变**：`offset>size` 仍按跳空写回 `E_CONFLICT`；`expected_sha256` 乐观锁、`path`/`offset` 校验、方法名与字段名、`requires_kore` 区间全部不变。
+- **测试**：新增 `internal/fileop/edit_range_test.go` 三项用例——①缺 `data_base64`（含误传 `content`/`length`、显式空串）回 `E_INVALID` 且文案含「请传 data_base64」、文件不变；②合法 base64 仍 200 `written=N`、摘要/size 与落盘一致；③`offset>size` 语义不变。`make check`（gofmt + vet + test + race）全绿。
+
 ## 0.3.6 — 2026-11-25
 
 ### 新增

@@ -158,6 +158,11 @@ func callWriteRange(raw json.RawMessage, root string) (json.RawMessage, *plugina
 	if perr != nil {
 		return nil, perr
 	}
+	// 空 data_base64 解码为 0 字节且无错；若放行会走到「len(data)>0 才写」之外仍返回 200 written=0，
+	// 把「传 content/length 错参」谎报成成功。这里显式拒绝，指引正确参数；不接收 content/length。
+	if p.DataBase64 == "" {
+		return nil, invalid("请传 data_base64；本方法不接收 content/length，若需清空请用 file.write")
+	}
 	abs, perr := ResolveExisting(root, p.Path)
 	if perr != nil {
 		return nil, perr
