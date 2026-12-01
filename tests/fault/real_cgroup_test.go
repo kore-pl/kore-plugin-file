@@ -82,7 +82,8 @@ func realRequireCgroupSupport(t *testing.T) realCgroupSupport {
 	}
 
 	// 预检：用户管理器可达，且 scope 上两个内存属性真的落进 cgroup。
-	probeUnit := fmt.Sprintf("kore-file-cgroup-probe-%d-%d", os.Getpid(), time.Now().UnixNano())
+	probeUnit := newFaultScopeUnit("cgroup-probe")
+	registerFaultScopeCleanup(t, probeUnit)
 	probe := `cgroup_path=$(sed -n 's/^0:://p' /proc/self/cgroup); cat "/sys/fs/cgroup$cgroup_path/memory.max"`
 	out, err := exec.Command(support.systemdRun, "--user", "--quiet", "--collect", "--scope",
 		"--unit="+probeUnit, "-p", "MemoryMax="+realCgroupMemoryMax, "-p", "MemorySwapMax=0",
@@ -113,7 +114,8 @@ func TestRealCgroupOOMScopeKernelEnforcement(t *testing.T) {
 	command := fmt.Sprintf(`e=%s;cg=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup);{ echo "cgroup=$cg"; echo "memory.max=$(cat "$cg/memory.max")"; echo "memory.swap.max=$(cat "$cg/memory.swap.max")"; }>"$e";python3 -c 'import os,sys;sys.stdout.write("py_pid=%%d\n"%%os.getpid());sys.stdout.flush();a=bytearray(b"x"*(%d))';st=$?;{ echo "hog_status=$st";awk '/oom_kill/{print "oom_kill="$2}' "$cg/memory.events"; }>>"$e";exit $st`,
 		realQuoteShellArg(evidence), realCgroupHogBytes)
 
-	unit := fmt.Sprintf("kore-file-cgroup-oom-%d-%d", os.Getpid(), time.Now().UnixNano())
+	unit := newFaultScopeUnit("cgroup-oom")
+	registerFaultScopeCleanup(t, unit)
 	cmd := exec.Command(support.systemdRun, "--user", "--quiet", "--collect", "--scope",
 		"--unit="+unit, "-p", "MemoryMax="+realCgroupMemoryMax, "-p", "MemorySwapMax=0",
 		"-p", "OOMPolicy=continue", "--", "sh", "-c", command)
@@ -181,7 +183,8 @@ func TestRealCgroupPluginServesWithinBudget(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = ln.Close() })
 
-	unit := fmt.Sprintf("kore-file-cgroup-serve-%d-%d", os.Getpid(), time.Now().UnixNano())
+	unit := newFaultScopeUnit("cgroup-serve")
+	registerFaultScopeCleanup(t, unit)
 	cmd := exec.Command(support.systemdRun, "--user", "--quiet", "--collect", "--scope",
 		"--unit="+unit, "-p", "MemoryMax="+realCgroupMemoryMax, "-p", "MemorySwapMax=0",
 		"-p", "OOMPolicy=continue", "--", binary)
