@@ -5,7 +5,8 @@
 //
 // 四类真实注入——真实插件进程 SIGKILL（kill -9）、慢上游下生产 2s 握手预算真实
 // 到期、真实内核 ENOSPC（user+mount 命名空间内 1 MiB tmpfs 写满）、systemd 用户
-// 瞬时 scope 的真实内核 OOM 与 32M 限额内真实服务——全部由 KORE_REAL_FAULT=1 门控：
+// 瞬时 scope 的真实内核 OOM、32M 限额内真实服务之外，cgroup 故障注入改为委派子树
+// memory.high 软限（节流不杀进程）——全部由 KORE_REAL_FAULT=1 门控：
 // 未开启时 `go test ./tests/fault/...` 只跑进程内合成用例，真实用例打印 skip 原因
 // （含可复现命令）后跳过。skip 不是通过；真实注入由
 // `KORE_REAL_FAULT=1 go test -count=1 ./tests/fault/...` 单独验收。
@@ -53,7 +54,7 @@ func requireRealFault(t *testing.T) {
 		return
 	}
 	reason := fmt.Sprintf(
-		"环境门控未开启：只有 %s=1 才运行真实故障用例；当前 %s=%q（默认 go test 不碰真实子进程 kill -9 / 生产握手超时 / 内核 ENOSPC / cgroup OOM）",
+		"环境门控未开启：只有 %s=1 才运行真实故障用例；当前 %s=%q（默认 go test 不碰真实子进程 kill -9 / 生产握手超时 / 内核 ENOSPC / cgroup 内存软限）",
 		realFaultGate, realFaultGate, os.Getenv(realFaultGate))
 	fmt.Printf("[SKIP] %s: %s\n", t.Name(), reason)
 	t.Skip(reason)
