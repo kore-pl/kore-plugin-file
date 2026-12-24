@@ -1,7 +1,7 @@
 {
   "id": "file",
   "name": "文件管理插件",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "protocol": "kore.plugin.v1",
   "lifecycle": "lazy",
   "depth_level": "production",
@@ -36,7 +36,7 @@
     "file.writeRange": "system:admin"
   },
   "triggers": [],
-  "requires_kore": ">=0.1.0 <0.2.0",
+  "requires_kore": ">=0.1.0 <0.3.0",
   "resources": {
     "memory_mb": 8,
     "cpu_quota": "15%",
@@ -48,5 +48,5 @@
     "ops",
     "data"
   ],
-  "size_bytes": 1698229
+  "size_bytes": 1698219
 }

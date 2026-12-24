@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.3.8] - 2026-12-24
+
+- 抬 `requires_kore` 上界至 `<0.3.0`，兼容内核 0.2.0；按 RELEASE.md §1 因 `info.json` 改变 dist sha 做 patch bump。
+
 ## 0.3.7 — 2026-11-29
 
 修复 `file.writeRange` 的 P2-5 缺陷（**谎报成功 / 数据正确性**）：
